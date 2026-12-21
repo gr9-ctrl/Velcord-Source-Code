@@ -92,6 +92,11 @@ class MainActivity : ComponentActivity() {
 
         if (requestCode != 1001) return
 
+        if (data == null) {
+            status = "لم تصل نتيجة تسجيل الدخول"
+            return
+        }
+
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
 
@@ -128,6 +133,20 @@ class MainActivity : ComponentActivity() {
                 "Authorization",
                 "Bearer $accessToken"
             )
+            connection.setRequestProperty(
+                "Accept",
+                "application/json"
+            )
+
+            val responseCode = connection.responseCode
+
+            if (responseCode != 200) {
+                connection.disconnect()
+                runOnUiThread {
+                    status = "تعذر جلب الحساب: HTTP $responseCode"
+                }
+                return
+            }
 
             val json = JSONObject(
                 connection.inputStream.bufferedReader().use {
@@ -171,8 +190,6 @@ fun VelcordApp(
     status: String,
     onLogin: () -> Unit
 ) {
-    val layoutDirection = LocalLayoutDirection.current
-
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Background
@@ -187,6 +204,7 @@ fun VelcordApp(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+
                 Text(
                     "V",
                     color = Purple,
@@ -242,6 +260,7 @@ fun VelcordApp(
                             fontWeight = FontWeight.Bold
                         )
                     }
+
                 } else {
                     Column(
                         modifier = Modifier
