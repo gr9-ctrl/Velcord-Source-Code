@@ -1,1 +1,9 @@
-
+<resources>
+    <string name="app_name">Velcord</string>
+    <string name="welcome">Welcome to Velcord</string>
+    <string name="login_with_discord">Login with Discord</string>
+    <string name="login_message">Sign in with your Discord account to continue</string>
+    <string name="login_success">Successfully logged in</string>
+    <string name="login_loading">Connecting to Discord...</string>
+    <string name="app_slogan">Fast. Light. Yours.</string>
+</resources>
