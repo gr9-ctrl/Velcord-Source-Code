@@ -14,7 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.openid.appauth.*
@@ -33,18 +36,16 @@ private val Panel = Color(0xFF171127)
 class MainActivity : ComponentActivity() {
 
     private lateinit var authService: AuthorizationService
+    private val executor = Executors.newSingleThreadExecutor()
 
     private val authConfig = AuthorizationServiceConfiguration(
         Uri.parse("https://discord.com/oauth2/authorize"),
         Uri.parse("https://discord.com/api/oauth2/token")
     )
 
-    private val executor = Executors.newSingleThreadExecutor()
-
     private var username by mutableStateOf<String?>(null)
     private var userId by mutableStateOf<String?>(null)
-    private var avatarUrl by mutableStateOf<String?>(null)
-    private var status by mutableStateOf("سجّل الدخول للبدء")
+    private var status by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +57,6 @@ class MainActivity : ComponentActivity() {
                 VelcordApp(
                     username = username,
                     userId = userId,
-                    avatarUrl = avatarUrl,
                     status = status,
                     onLogin = { login() }
                 )
@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun login() {
-        status = "جاري فتح Discord..."
+        status = "جاري الاتصال بـ Discord..."
 
         val request = AuthorizationRequest.Builder(
             authConfig,
@@ -76,13 +76,13 @@ class MainActivity : ComponentActivity() {
             .setScope("identify")
             .build()
 
-        val intent = authService.getAuthorizationRequestIntent(request)
-
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, 1001)
+        startActivityForResult(
+            authService.getAuthorizationRequestIntent(request),
+            1001
+        )
     }
 
-    @Deprecated("Handled for AppAuth authorization result")
+    @Deprecated("AppAuth result handling")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -95,17 +95,10 @@ class MainActivity : ComponentActivity() {
         val response = AuthorizationResponse.fromIntent(data)
         val error = AuthorizationException.fromIntent(data)
 
-        if (error != null) {
-            status = "فشل تسجيل الدخول: ${error.errorDescription ?: error.error}"
+        if (error != null || response == null) {
+            status = "تعذر تسجيل الدخول"
             return
         }
-
-        if (response == null) {
-            status = "لم تصل نتيجة تسجيل الدخول"
-            return
-        }
-
-        status = "جاري التحقق من الحساب..."
 
         authService.performTokenRequest(
             response.createTokenExchangeRequest()
@@ -113,20 +106,18 @@ class MainActivity : ComponentActivity() {
 
             if (tokenError != null || tokenResponse?.accessToken == null) {
                 runOnUiThread {
-                    status = "تعذر الحصول على رمز الدخول"
+                    status = "فشل الحصول على رمز الدخول"
                 }
                 return@performTokenRequest
             }
 
-            val accessToken = tokenResponse.accessToken!!
-
             executor.execute {
-                loadDiscordProfile(accessToken)
+                loadProfile(tokenResponse.accessToken!!)
             }
         }
     }
 
-    private fun loadDiscordProfile(accessToken: String) {
+    private fun loadProfile(accessToken: String) {
         try {
             val connection = URL(
                 "https://discord.com/api/v10/users/@me"
@@ -137,20 +128,6 @@ class MainActivity : ComponentActivity() {
                 "Authorization",
                 "Bearer $accessToken"
             )
-            connection.setRequestProperty(
-                "Accept",
-                "application/json"
-            )
-
-            val responseCode = connection.responseCode
-
-            if (responseCode != 200) {
-                connection.disconnect()
-                runOnUiThread {
-                    status = "تعذر جلب الحساب: HTTP $responseCode"
-                }
-                return
-            }
 
             val json = JSONObject(
                 connection.inputStream.bufferedReader().use {
@@ -164,26 +141,18 @@ class MainActivity : ComponentActivity() {
             )
 
             val id = json.getString("id")
-            val avatar = json.optString("avatar", "")
-
-            val avatarLink = if (avatar.isNotEmpty()) {
-                "https://cdn.discordapp.com/avatars/$id/$avatar.png"
-            } else {
-                null
-            }
 
             connection.disconnect()
 
             runOnUiThread {
                 username = name
                 userId = id
-                avatarUrl = avatarLink
                 status = "تم تسجيل الدخول بنجاح"
             }
 
         } catch (e: Exception) {
             runOnUiThread {
-                status = "حدث خطأ أثناء جلب الحساب"
+                status = "حدث خطأ أثناء الاتصال"
             }
         }
     }
@@ -199,138 +168,130 @@ class MainActivity : ComponentActivity() {
 fun VelcordApp(
     username: String?,
     userId: String?,
-    avatarUrl: String?,
     status: String,
     onLogin: () -> Unit
 ) {
+    val layoutDirection = LocalLayoutDirection.current
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Background
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
-
-            Text(
-                text = "V",
-                color = Purple,
-                fontSize = 76.sp,
-                fontWeight = FontWeight.Black
-            )
-
-            Text(
-                text = "Velcord",
-                color = Color.White,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            Text(
-                text = "Fast. Light. Yours.",
-                color = Purple,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(42.dp))
-
-            if (username == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    "V",
+                    color = Purple,
+                    fontSize = 76.sp,
+                    fontWeight = FontWeight.Black
+                )
 
                 Text(
-                    text = "مرحباً بك في Velcord",
+                    "Velcord",
                     color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
-
-                Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = "سجّل الدخول بحساب Discord للمتابعة",
-                    color = Color.LightGray,
-                    fontSize = 14.sp
+                    stringResource(R.string.app_slogan),
+                    color = Purple,
+                    fontSize = 13.sp
                 )
 
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(42.dp))
 
-                Button(
-                    onClick = onLogin,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Purple
-                    )
-                ) {
+                if (username == null) {
                     Text(
-                        "تسجيل الدخول عبر Discord",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-            } else {
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Panel,
-                            RoundedCornerShape(20.dp)
-                        )
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "تم تسجيل الدخول",
-                        color = Color(0xFF72E6A1),
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        username,
+                        stringResource(R.string.welcome),
                         color = Color.White,
-                        fontSize = 23.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     )
 
+                    Spacer(Modifier.height(12.dp))
+
                     Text(
-                        "ID: $userId",
+                        stringResource(R.string.login_message),
                         color = Color.LightGray,
-                        fontSize = 12.sp
+                        fontSize = 14.sp
                     )
 
-                    if (avatarUrl != null) {
-                        Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(26.dp))
+
+                    Button(
+                        onClick = onLogin,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Purple
+                        )
+                    ) {
                         Text(
-                            "تم العثور على صورة الحساب",
-                            color = Purple,
+                            stringResource(R.string.login_with_discord),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Panel,
+                                RoundedCornerShape(20.dp)
+                            )
+                            .padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            stringResource(R.string.login_success),
+                            color = Color(0xFF72E6A1),
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Text(
+                            username,
+                            color = Color.White,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            "ID: $userId",
+                            color = Color.LightGray,
                             fontSize = 12.sp
                         )
                     }
                 }
+
+                Spacer(Modifier.height(22.dp))
+
+                Text(
+                    status,
+                    color = Color.LightGray,
+                    fontSize = 12.sp
+                )
+
+                Spacer(Modifier.height(32.dp))
+
+                Text(
+                    "Velcord 0.2.0",
+                    color = Color.Gray,
+                    fontSize = 11.sp
+                )
             }
-
-            Spacer(Modifier.height(22.dp))
-
-            Text(
-                status,
-                color = Color.LightGray,
-                fontSize = 12.sp
-            )
-
-            Spacer(Modifier.height(32.dp))
-
-            Text(
-                "Velcord 0.2.0",
-                color = Color.Gray,
-                fontSize = 11.sp
-            )
         }
     }
 }
