@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,8 +13,10 @@ android {
         applicationId = "com.velcord.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.velcord.app"
     }
 
     buildFeatures {
@@ -24,6 +27,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = "17"
     }
@@ -31,13 +35,15 @@ android {
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
 
+    implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.12.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
+
+    implementation("net.openid:appauth:0.11.1")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
